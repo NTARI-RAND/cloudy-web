@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Type your code – Cloudy</title>
+<meta name="theme-color" content="#CFE2EC">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<script src="sample.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+
+<!-- Shapes used more than once -->
+<svg class="shapes" aria-hidden="true">
+<symbol id="cloud" viewBox="0 0 362 194"><path d="M70 186 C30 186 8 160 8 128 C8 96 32 74 64 72 C74 34 108 10 150 10 C186 10 214 28 228 56 C238 50 250 47 262 47 C298 47 324 72 326 106 C344 112 354 128 354 146 C354 170 336 186 312 186 Z"/></symbol>
+<symbol id="lock" viewBox="0 0 362 194"><path d="M173 50 v-8 a8 8 0 0 1 16 0 v8" fill="none" stroke="#0B2A3C" stroke-width="5"/><rect x="165" y="48" width="32" height="24" rx="5" fill="#0B2A3C"/></symbol>
+<symbol id="drop" viewBox="0 0 18 26"><path d="M9 1 C13 9 17 13 17 18 A8 7.5 0 0 1 1 18 C1 13 5 9 9 1 Z"/></symbol>
+</svg>
+
+<p class="sample-note">Sample page. The devices and the money are made up.</p>
+
+<header class="top">
+<strong class="name">Cloudy</strong>
+<button type="button" class="link" id="sign-out" hidden>Sign out</button>
+</header>
+
+<main>
+<noscript><p class="no-script">This page needs JavaScript. Turn it on in your browser’s settings, then load the page again.</p></noscript>
+
+<!-- 1. Type your code -->
+<section class="view" id="view-code" data-title="Type your code" hidden>
+<div class="step">
+<div class="say">
+<h1 tabindex="-1">Type the code from your device</h1>
+<p class="lead">Open Cloudy on your device and press “Show my code”.</p>
+</div>
+<form class="do" id="code-form" novalidate>
+<div class="big-cloud empty">
+<svg aria-hidden="true"><use href="#cloud"/></svg>
+<div class="inside">
+<label for="code">Your code</label>
+<input id="code" class="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="code-help">
+</div>
+</div>
+<p class="help" id="code-help" role="status"></p>
+<button class="go">Sign in</button>
+<button type="button" class="link" id="lost">I lost my device</button>
+</form>
+</div>
+<div class="water"><div class="notes">
+<div><h2>No screen on your device?</h2><p>Use a code from any other device of yours. One code opens the page for all of them.</p></div>
+<div><h2>Someone sent you a code?</h2><p>Don’t type it here. Only use a code you can see on your own device, and never read yours out to anyone.</p></div>
+</div></div>
+</section>
+
+<!-- 2. Email. Used for a new device ("new"), a lost one ("lost") and one that was found again ("found").
+     Only the parts marked with the current reason are shown. -->
+<section class="view" id="view-email" hidden>
+<div class="step">
+<div class="say">
+<h1 tabindex="-1" data-for="new">Add your email</h1>
+<p class="lead" data-for="new">Your code worked. If you ever lose your device, your email gets you back to your account and what you’ve earned.</p>
+<h1 tabindex="-1" data-for="lost" hidden>I lost my device</h1>
+<p class="lead" data-for="lost" hidden>What you’ve earned isn’t on the device. It’s in your account, and your email gets you back to it.</p>
+<h1 tabindex="-1" data-for="found" hidden>First, let’s check it’s you</h1>
+<p class="lead" data-for="found" hidden>We’ll email you a number before we unblock <span class="its-name"></span>.</p>
+</div>
+<form class="do" id="email-form" novalidate>
+<div class="big-cloud empty">
+<svg aria-hidden="true"><use href="#cloud"/></svg>
+<div class="inside">
+<label for="email">Your email</label>
+<input id="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" aria-describedby="email-help">
+</div>
+</div>
+<p class="help" id="email-help" role="status"></p>
+<button class="go">Send my number</button>
+<button type="button" class="link" id="have-code" hidden>I have a code</button>
+<button type="button" class="link to-devices" hidden>Back to my devices</button>
+</form>
+</div>
+<div class="water"><div class="notes">
+<div><h2>Already have an account?</h2><p>Use the same email. This device joins your others, and your earnings stay together.</p></div>
+<div><h2>Who sees your email?</h2><p>Only Cloudy. Buyers never see it. We use it to help you sign in, not to send you ads.</p></div>
+</div></div>
+</section>
+
+<!-- 3. The number we emailed -->
+<section class="view" id="view-number" hidden>
+<div class="step">
+<div class="say">
+<h1 tabindex="-1">Check your email</h1>
+<p class="lead" data-for="new">We sent a 6-digit number to <span class="sent-to"></span>. Type it here.</p>
+<p class="lead" data-for="lost found" hidden>If <span class="sent-to"></span> has a Cloudy account, we sent it a 6-digit number. Type it here.</p>
+</div>
+<form class="do" id="number-form" novalidate>
+<div class="big-cloud empty">
+<svg aria-hidden="true"><use href="#cloud"/></svg>
+<div class="inside">
+<label for="number">Your number</label>
+<input id="number" class="code short" type="text" inputmode="numeric" autocomplete="one-time-code" aria-describedby="number-help">
+</div>
+</div>
+<p class="help" id="number-help" role="status"></p>
+<button class="go"><span data-for="new">Finish</span><span data-for="lost" hidden>Sign in</span><span data-for="found" hidden>Unblock it</span></button>
+<div class="also">
+<button type="button" class="link" id="new-number">Send a new number</button>
+<button type="button" class="link" id="change-email">Change my email</button>
+</div>
+<button type="button" class="link to-devices" hidden>Back to my devices</button>
+</form>
+</div>
+<div class="water"><div class="notes">
+<div><h2>Already have an account?</h2><p>Use the same email. This device joins your others, and your earnings stay together.</p></div>
+<div><h2>Who sees your email?</h2><p>Only Cloudy. Buyers never see it. We use it to help you sign in, not to send you ads.</p></div>
+</div></div>
+</section>
+
+<!-- 4. Signed in, or a new device was added -->
+<section class="view" id="view-done" data-title="You’re signed in" hidden>
+<div class="step">
+<div class="say">
+<h1 tabindex="-1" id="done-title"></h1>
+<p class="lead" id="done-lead"></p>
+</div>
+<div class="do">
+<div class="big-cloud">
+<svg aria-hidden="true"><use href="#cloud"/></svg>
+<div class="inside words"><strong id="done-name"></strong><span id="done-state"></span></div>
+</div>
+<div id="done-rain"></div>
+<p class="help trouble" role="status"></p>
+<button type="button" class="go" id="see-devices">See my devices</button>
+</div>
+</div>
+<div class="water"><div class="notes">
+<div><h2>Adding another device?</h2><p>Get a code from it and use the same email. They’ll all be on one page.</p></div>
+</div></div>
+</section>
+
+<!-- 5. Blocking a lost device: pick it, confirm, done, and found again -->
+<section class="view" id="view-pick" hidden>
+<div class="step">
+<div class="say">
+<h1 tabindex="-1">Which one did you lose?</h1>
+<p class="lead">You’re signed in. Pick the lost device to block it, so nobody can use it to see your account.</p>
+</div>
+<div class="do">
+<div class="picks" id="picks"></div>
+<p class="help trouble" role="status"></p>
+<button type="button" class="link to-devices">None of them. Show my devices</button>
+</div>
+</div>
+<div class="water"><div class="notes">
+<div><h2>Found it?</h2><p>You can unblock it any time. We email you a number first, so nobody else can do it.</p></div>
+<div><h2>What blocking doesn’t do</h2><p>It doesn’t erase the device or tell you where it is.</p></div>
+</div></div>
+</section>
+
+<section class="view" id="view-confirm" hidden>
+<div class="step">
+<div class="say">
+<h1 tabindex="-1">Block <span class="its-name"></span>?</h1>
+<p class="lead">Do this if it’s lost or stolen.</p>
+<ul class="lead points"><li>It stops getting jobs.</li><li>Its codes stop working, and anyone who signed in with one is signed out.</li><li>What it earned stays in your account.</li></ul>
+</div>
+<div class="do">
+<div class="big-cloud" id="confirm-cloud">
+<svg aria-hidden="true"><use href="#cloud"/></svg>
+<div class="inside words"><strong class="its-state"></strong></div>
+</div>
+<p class="help trouble" role="status"></p>
+<button type="button" class="go" id="block">Block it</button>
+<button type="button" class="link" id="dont-block">Don’t block it</button>
+</div>
+</div>
+<div class="water"><div class="notes">
+<div><h2>Found it?</h2><p>You can unblock it any time. We email you a number first, so nobody else can do it.</p></div>
+<div><h2>What blocking doesn’t do</h2><p>It doesn’t erase the device or tell you where it is.</p></div>
+</div></div>
+</section>
+
+<section class="view" id="view-blocked" hidden>
+<div class="step">
+<div class="say">
+<h1 tabindex="-1"><span class="its-name"></span> is blocked</h1>
+<p class="lead">Nobody can use it to see your account. What it earned is still yours.</p>
+</div>
+<div class="do">
+<div class="big-cloud locked">
+<svg aria-hidden="true"><use href="#cloud"/></svg>
+<svg class="lock" aria-hidden="true"><use href="#lock"/></svg>
+<div class="inside words"><strong>Blocked</strong></div>
+</div>
+<p class="help trouble" role="status"></p>
+<button type="button" class="go to-devices">See my devices</button>
+<button type="button" class="link" id="unblock">I found it</button>
+</div>
+</div>
+<div class="water"><div class="notes">
+<div><h2>Found it?</h2><p>You can unblock it any time. We email you a number first, so nobody else can do it.</p></div>
+<div><h2>What blocking doesn’t do</h2><p>It doesn’t erase the device or tell you where it is.</p></div>
+</div></div>
+</section>
+
+<section class="view" id="view-back" hidden>
+<div class="step">
+<div class="say">
+<h1 tabindex="-1"><span class="its-name"></span> is back</h1>
+<p class="lead">Open Cloudy on it and leave it on. The next job starts by itself.</p>
+</div>
+<div class="do">
+<div class="big-cloud" id="back-cloud">
+<svg aria-hidden="true"><use href="#cloud"/></svg>
+<div class="inside words"><strong class="its-state"></strong></div>
+</div>
+<p class="help trouble" role="status"></p>
+<button type="button" class="go to-devices">See my devices</button>
+</div>
+</div>
+<div class="water"><div class="notes">
+<div><h2>Lost it again?</h2><p>Press “I lost a device” on your devices page and block it again.</p></div>
+</div></div>
+</section>
+
+<!-- 6. My devices -->
+<section class="view" id="view-devices" data-title="My devices" hidden>
+<div class="earned">
+<h1 tabindex="-1" id="earned-title"></h1>
+<p class="lead" id="earned-lead"></p>
+</div>
+<div class="devices" id="devices"></div>
+<div class="lost-one"><button type="button" class="link" id="lost-one">I lost a device</button></div>
+<div class="deep"><div class="jobs">
+<h2>Finished jobs</h2>
+<ul id="jobs"></ul>
+<p id="no-jobs" hidden>None yet. Each finished job lands here, with what it paid.</p>
+</div></div>
+</section>
+</main>
+
+<template id="rain">
+<svg class="rain" aria-hidden="true" viewBox="0 0 230 130"><path d="M22 4L8 126"/><path d="M51 4L37 126"/><path d="M79 4L65 126"/><path d="M108 4L94 126"/><path d="M136 4L122 126"/><path d="M165 4L151 126"/><path d="M193 4L179 126"/><path d="M222 4L208 126"/></svg>
+</template>
+
+<template id="device">
+<article class="device">
+<div class="sky">
+<div class="cloud">
+<svg aria-hidden="true"><use href="#cloud"/></svg>
+<svg class="lock" aria-hidden="true"><use href="#lock"/></svg>
+<div class="inside words"><h2 data-name></h2><p data-state></p></div>
+</div>
+</div>
+<div class="water">
+<svg class="ripples" aria-hidden="true" viewBox="0 0 260 26"><ellipse cx="50" cy="10" rx="26" ry="5"/><ellipse cx="136" cy="15" rx="34" ry="6"/><ellipse cx="216" cy="9" rx="22" ry="4"/></svg>
+<div class="facts">
+<p class="money"><strong data-earned></strong> <span>earned this month</span></p>
+<dl>
+<div><dt>Doing now</dt><dd data-now></dd></div>
+<div data-sells><dt>Price</dt><dd data-price></dd></div>
+<div><dt>Worked</dt><dd data-hours></dd></div>
+</dl>
+<div class="fix" data-fix hidden>
+<button type="button" class="go small" aria-expanded="false">How to turn it back on</button>
+<ol hidden><li>Turn the device on.</li><li>Open Cloudy on it.</li><li>Leave it on. It shows up here within a few minutes.</li></ol>
+</div>
+<div class="fix" data-found hidden><button type="button" class="go small">I found it</button></div>
+</div>
+</div>
+</article>
+</template>
+
+<template id="pick">
+<button type="button" class="pick"><strong data-name></strong> <span data-state></span></button>
+</template>
+
+<template id="job">
+<li><svg class="drop" aria-hidden="true"><use href="#drop"/></svg><div class="job-words"><strong data-what></strong> <span data-where></span></div><strong class="paid" data-paid></strong></li>
+</template>
+
+</body>
+</html>
