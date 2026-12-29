@@ -1,0 +1,648 @@
+openapi: 3.1.0
+info:
+  title: Cloudy member API (cloudy-web v1)
+  version: 0.1.0-draft
+  summary: What the cloudy-web page may ask Cloudy for, and what it gets back.
+  description: |
+    DRAFT for review by Jodson Graves and Calvin Secrest, 2026-12-29. Not frozen.
+
+    Read api.md beside this file for the rules and the reasons. This file is
+    the exact shape of each request and answer; api.md explains who may see
+    what and why.
+
+    Conventions:
+    - Browser routes live under /api/. Signed device routes stay under /paid/
+      (Cloudy PR #59) and are not repeated here, except the two pairing
+      routes a device calls.
+    - Every browser POST must send `Content-Type: application/json` and
+      `X-Requested-With: cloudy-web`. Cloudy refuses a POST without them
+      (403 `bad_request_origin`). Cloudy sends no CORS headers, so other sites
+      cannot call this API from a browser.
+    - Money is a decimal string in US dollars, exact (for example "14.35" or
+      "0.0000001667"). The page rounds for display. Cloudy rounds once, at
+      payment (decision 0003); the rounding rule is still open.
+    - Times are RFC 3339 strings in UTC.
+  license:
+    name: AGPL-3.0-only
+    url: https://www.gnu.org/licenses/agpl-3.0.html
+servers:
+  - url: http://127.0.0.1:4010
+    description: Stand-in server (for example `npx @stoplight/prism-cli mock openapi.yaml`)
+tags:
+  - name: Device
+    description: Called by a member's device, signed with its node key.
+  - name: Sign-in
+    description: Called by the browser to sign in, check an email, and sign out.
+  - name: My devices
+    description: Called by a signed-in browser. A member sees only their own devices.
+
+paths:
+  /api/pair/request:
+    post:
+      tags: [Device]
+      operationId: requestPairingCode
+      summary: A device asks for a short code to show the member.
+      description: |
+        Outbound only: the device calls Cloudy, so it never opens a port.
+        Signed with the device's node key in the `X-Cloudy-Node-Auth` header,
+        the same way `cloudy-agent` signs its relay calls today
+        (internal/noderelay/auth.go). Cloudy refuses a blocked device.
+        A new code replaces the device's previous unused code.
+      parameters:
+        - $ref: '#/components/parameters/NodeAuth'
+      responses:
+        '200':
+          description: A new one-time code, tied to this device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairingCode'
+        '401':
+          $ref: '#/components/responses/BadDeviceSignature'
+        '403':
+          $ref: '#/components/responses/DeviceBlocked'
+        '429':
+          $ref: '#/components/responses/TooMany'
+
+  /api/pair/status:
+    get:
+      tags: [Device]
+      operationId: pairingStatus
+      summary: A device checks whether a member has claimed its code.
+      description: |
+        The device asks on each check-in while it shows a code. When a member
+        has proven their email for a new device, Cloudy answers `claimed`
+        with the member's account ID. The device then signs an `OwnerClaim`
+        for that account, and only that account, and sends it to
+        `POST /paid/owners` (Cloudy PR #59). A stolen code can't name someone
+        else's account, because the device signs the claim itself.
+      parameters:
+        - $ref: '#/components/parameters/NodeAuth'
+      responses:
+        '200':
+          description: Where the device's pairing stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairingStatus'
+        '401':
+          $ref: '#/components/responses/BadDeviceSignature'
+        '403':
+          $ref: '#/components/responses/DeviceBlocked'
+
+  /api/pair/claim:
+    post:
+      tags: [Sign-in]
+      operationId: claimCode
+      summary: The browser sends the code the device showed.
+      description: |
+        Stands in for `signIn(code)` in cloudy-web's sample.js.
+        - Device already has an owner: Cloudy signs the browser in as that
+          member (sets the session cookie) and answers `signed_in`.
+        - New device: Cloudy answers `needs_email` and sets a short-lived
+          pending-pairing cookie. The browser then asks for an emailed number
+          with purpose `new`.
+        Spaces and case in the code are ignored. Wrong tries are limited by
+        Cloudy, not by the page.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  description: The code as the member typed it. Spaces and lowercase are allowed.
+                  examples: ['FHKM RTWX']
+      responses:
+        '200':
+          description: The code was right.
+          headers:
+            Set-Cookie:
+              description: The session cookie (`signed_in`) or the pending-pairing cookie (`needs_email`).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClaimResult'
+        '400':
+          $ref: '#/components/responses/WrongOrExpired'
+        '403':
+          $ref: '#/components/responses/BadRequestOrigin'
+        '429':
+          $ref: '#/components/responses/TooMany'
+
+  /api/auth/email/send:
+    post:
+      tags: [Sign-in]
+      operationId: sendNumber
+      summary: Email the member a 6-digit number.
+      description: |
+        Stands in for `sendNumber(email, why)`.
+        Cloudy gives the same answer whether or not the email has an account,
+        so nobody can use this route to find out who is a member.
+        - `new`: a new device. Needs the pending-pairing cookie from
+          `/api/pair/claim`; the email becomes the owner's.
+        - `lost`: sign in without a device (for example, to block a lost one).
+        - `found`: sign in to unblock a device.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, purpose]
+              properties:
+                email:
+                  type: string
+                  format: email
+                purpose:
+                  type: string
+                  enum: [new, lost, found]
+      responses:
+        '202':
+          description: Accepted. The same answer whether or not the email has an account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        '400':
+          $ref: '#/components/responses/BadInput'
+        '403':
+          $ref: '#/components/responses/BadRequestOrigin'
+        '429':
+          $ref: '#/components/responses/TooMany'
+
+  /api/auth/email/verify:
+    post:
+      tags: [Sign-in]
+      operationId: checkNumber
+      summary: The member types the emailed number.
+      description: |
+        Stands in for `checkNumber(number)`.
+        On success Cloudy signs the browser in and marks the session as having
+        just checked a number. That mark is what block and unblock need, and
+        it lasts 10 minutes.
+        For purpose `new`, Cloudy also records the email as the owner of the
+        pending device's account, and tells that device on its next
+        `GET /api/pair/status` (which then signs the `OwnerClaim`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, number]
+              properties:
+                email:
+                  type: string
+                  format: email
+                number:
+                  type: string
+                  description: Six digits. Spaces are ignored.
+                  pattern: '^[0-9 ]{6,7}$'
+                  examples: ['482 913']
+      responses:
+        '200':
+          description: The number was right. The session cookie is set.
+          headers:
+            Set-Cookie:
+              description: The session cookie.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        '400':
+          $ref: '#/components/responses/WrongOrExpired'
+        '403':
+          $ref: '#/components/responses/BadRequestOrigin'
+        '429':
+          $ref: '#/components/responses/TooMany'
+
+  /api/auth/logout:
+    post:
+      tags: [Sign-in]
+      operationId: signOut
+      summary: End this browser's sign-in.
+      description: Stands in for `signOut()`. Always succeeds, signed in or not.
+      responses:
+        '204':
+          description: Signed out. The session cookie is cleared.
+        '403':
+          $ref: '#/components/responses/BadRequestOrigin'
+
+  /api/devices:
+    get:
+      tags: [My devices]
+      operationId: myDevices
+      summary: The signed-in member's devices, this month's totals and recent jobs.
+      description: Stands in for `myDevices()`. Only the member's own devices are ever listed.
+      security:
+        - session: []
+      responses:
+        '200':
+          description: The member's page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyDevices'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+
+  /api/devices/{device_id}:
+    get:
+      tags: [My devices]
+      operationId: getDevice
+      summary: One of the member's devices.
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '200':
+          description: The device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/devices/{device_id}/block:
+    post:
+      tags: [My devices]
+      operationId: blockDevice
+      summary: Block a lost device.
+      description: |
+        Stands in for `block(id)`. Needs a number checked in the last
+        10 minutes; a sign-in made with a device code is not enough, because
+        whoever has a stolen device can get a code.
+        Blocking:
+        - signs out every browser that signed in with this device's codes;
+        - makes Cloudy refuse the device's check-ins, job requests and new
+          codes until it is unblocked;
+        - stops new jobs going to it. Pay already earned stays the member's.
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '200':
+          description: Blocked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '403':
+          $ref: '#/components/responses/NeedNumber'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/devices/{device_id}/unblock:
+    post:
+      tags: [My devices]
+      operationId: unblockDevice
+      summary: Unblock a device the member found.
+      description: Stands in for `unblock(id)`. Needs a number checked in the last 10 minutes.
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '200':
+          description: Unblocked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401':
+          $ref: '#/components/responses/NotSignedIn'
+        '403':
+          $ref: '#/components/responses/NeedNumber'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: cloudy_session
+      description: Set by Cloudy. HttpOnly, Secure, SameSite=Strict, Path=/api. The page never reads it.
+
+  parameters:
+    NodeAuth:
+      name: X-Cloudy-Node-Auth
+      in: header
+      required: true
+      description: The device's request signature, as made by noderelay.NodeAuth (node ID, timestamp and Ed25519 signature, base64).
+      schema:
+        type: string
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      schema:
+        type: string
+
+  schemas:
+    Ok:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+          const: true
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum:
+            - wrong
+            - expired
+            - locked
+            - too_many
+            - need_number
+            - not_signed_in
+            - not_found
+            - bad_input
+            - bad_request_origin
+            - bad_device_signature
+            - device_blocked
+          description: |
+            wrong: the code or number is not right. expired: it was right but
+            too old, or already used. locked: too many wrong tries; wait.
+            too_many: too many requests; wait. need_number: type a freshly
+            emailed number first.
+        retry_after_seconds:
+          type: integer
+          minimum: 0
+          description: For locked and too_many, how long to wait.
+
+    PairingCode:
+      type: object
+      required: [code, expires_at]
+      properties:
+        code:
+          type: string
+          description: Eight letters from an alphabet without look-alikes, shown in two groups of four.
+          examples: ['FHKM RTWX']
+        expires_at:
+          type: string
+          format: date-time
+          description: Five minutes after it was made.
+
+    PairingStatus:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [none, waiting, claimed, owned]
+          description: |
+            none: no code shown. waiting: a code is out, not yet claimed.
+            claimed: a member proved their email for this new device; sign an
+            OwnerClaim for `account`. owned: the device already has an owner.
+        account:
+          type: string
+          description: The 64-character hex account ID to put in the OwnerClaim. Only with `claimed`.
+          pattern: '^[0-9a-f]{64}$'
+
+    ClaimResult:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [signed_in, needs_email]
+
+    MyDevices:
+      type: object
+      required: [month, earned, on_its_way, devices, jobs]
+      properties:
+        month:
+          type: string
+          description: The month the totals cover, as YYYY-MM in the member's time zone.
+          examples: ['2026-12']
+        earned:
+          $ref: '#/components/schemas/Money'
+        on_its_way:
+          $ref: '#/components/schemas/Money'
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Device'
+        jobs:
+          type: array
+          description: Recent finished jobs, newest first, at most 20.
+          items:
+            $ref: '#/components/schemas/Job'
+
+    Device:
+      type: object
+      required: [id, name, kind, state, last_heartbeat, earned_this_month, hours_worked_this_month, price, schedule]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: Chosen by the member. Treat as plain text, never as HTML.
+        kind:
+          type: string
+          enum: [computer, android, tv, storage_box, ios_view_only]
+        state:
+          type: string
+          enum: [working, ready, off, blocked]
+          description: |
+            working: running a job. ready: on and waiting for a job.
+            off: no check-in for a while. blocked: the member blocked it.
+        last_heartbeat:
+          type: [string, 'null']
+          format: date-time
+          description: The last check-in. Null if it has never checked in.
+        started_at:
+          type: string
+          format: date-time
+          description: When the current job started. Only with `working`.
+        blocked_at:
+          type: string
+          format: date-time
+          description: Only with `blocked`.
+        earned_this_month:
+          $ref: '#/components/schemas/Money'
+        hours_worked_this_month:
+          type: number
+          minimum: 0
+          description: Hours of jobs run this month, from the metered run times.
+        price:
+          $ref: '#/components/schemas/Price'
+        schedule:
+          $ref: '#/components/schemas/Schedule'
+
+    Price:
+      type: object
+      description: |
+        The parts of the price (decision 0003): power rate × power draw ×
+        run time × (1 + margin). The page shows the estimate as
+        "about $X an hour when it's working hard", and may show the parts.
+      required: [power_rate_per_kwh, power_draw_watts, margin_percent, estimate_per_hour]
+      properties:
+        power_rate_per_kwh:
+          $ref: '#/components/schemas/Money'
+        power_draw_watts:
+          type: number
+          minimum: 0
+        margin_percent:
+          type: number
+          minimum: -100
+          description: The owner's margin. May be negative, never below −100.
+        estimate_per_hour:
+          $ref: '#/components/schemas/Money'
+
+    Schedule:
+      type: [object, 'null']
+      description: When the device may work, set by the member. Null means any time. Read-only in v1.
+      required: [time_zone, windows]
+      properties:
+        time_zone:
+          type: string
+          description: IANA time zone name.
+          examples: ['America/Kentucky/Louisville']
+        windows:
+          type: array
+          items:
+            type: object
+            required: [days, start, end]
+            properties:
+              days:
+                type: array
+                items:
+                  type: string
+                  enum: [mon, tue, wed, thu, fri, sat, sun]
+              start:
+                type: string
+                pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+                examples: ['22:00']
+              end:
+                type: string
+                pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+                examples: ['07:00']
+                description: An end before the start runs past midnight.
+
+    Job:
+      type: object
+      required: [id, device_id, device_name, kind, finished_at, paid]
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        device_name:
+          type: string
+        kind:
+          type: string
+          enum: [program, storage, print]
+        run_seconds:
+          type: number
+          minimum: 0
+          description: For program jobs, the metered run time.
+        pages:
+          type: integer
+          minimum: 0
+          description: For print jobs.
+        finished_at:
+          type: string
+          format: date-time
+        paid:
+          $ref: '#/components/schemas/Money'
+
+    Money:
+      type: string
+      description: US dollars, exact decimal. The page rounds for display.
+      pattern: '^-?[0-9]+(\.[0-9]+)?$'
+      examples: ['14.35']
+
+  responses:
+    WrongOrExpired:
+      description: The code or number was wrong, or expired.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            wrong:
+              value: {error: wrong}
+            expired:
+              value: {error: expired}
+    TooMany:
+      description: Too many tries or requests. Wait and try again.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            locked:
+              value: {error: locked, retry_after_seconds: 900}
+    BadInput:
+      description: The request was not well formed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: {error: bad_input}
+    BadRequestOrigin:
+      description: A POST without the required JSON content type and X-Requested-With header.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: {error: bad_request_origin}
+    NotSignedIn:
+      description: No valid session.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: {error: not_signed_in}
+    NotFound:
+      description: |
+        No such device, or not this member's. Cloudy gives the same answer
+        either way (404, never 403), so strangers can't tell a device exists.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: {error: not_found}
+    NeedNumber:
+      description: The member's device, but no number was checked in the last 10 minutes.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: {error: need_number}
+    BadDeviceSignature:
+      description: The device's signature is missing, wrong, too old or replayed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: {error: bad_device_signature}
+    DeviceBlocked:
+      description: The device is blocked by its owner.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: {error: device_blocked}
