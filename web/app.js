@@ -280,7 +280,7 @@
     node.classList.add(d.state);
     fill(node, {
       name: d.name, state: stateWords(d), earned: money(d.earnedCents), now: nowWords(d),
-      price: money(d.centsPerHour) + ' an hour',
+      price: 'About ' + money(d.centsPerHour) + ' an hour when it’s working hard',
       hours: workedWords(d.hoursWorked)
     });
     if (d.state === 'working') node.querySelector('.sky').appendChild(rain());
