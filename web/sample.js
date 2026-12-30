@@ -32,13 +32,16 @@
   function hoursAgo(n) { return new Date(Date.now() - n * 3600000).toISOString(); }
   function daysAgo(n) { var d = new Date(); d.setDate(d.getDate() - n); return d.toISOString(); }
 
+  // kind: computer, android, tv, storage_box or ios_view_only.
+  // centsPerHour is an estimate for a device that's working hard. Cloudy prices
+  // each job by the power it uses, how long it runs and the member's margin.
   function devices() {
     var list = isNew ? [
-      { id: 'd9', name: 'Your new device', state: 'ready', earnedCents: 0, centsPerHour: 3, hoursWorked: 0 }
+      { id: 'd9', name: 'Your new device', kind: 'computer', state: 'ready', earnedCents: 0, centsPerHour: 3, hoursWorked: 0 }
     ] : [
-      { id: 'd1', name: 'Living room computer', state: 'working', startedAt: hoursAgo(4), earnedCents: 920, centsPerHour: 4, hoursWorked: 230 },
-      { id: 'd2', name: 'Old laptop', state: 'ready', earnedCents: 190, centsPerHour: 2, hoursWorked: 59 },
-      { id: 'd3', name: 'Garage computer', state: 'off', offSince: daysAgo(3), earnedCents: 325, centsPerHour: 3, hoursWorked: 108.3 }
+      { id: 'd1', name: 'Living room computer', kind: 'computer', state: 'working', startedAt: hoursAgo(4), earnedCents: 920, centsPerHour: 4, hoursWorked: 230 },
+      { id: 'd2', name: 'Old laptop', kind: 'computer', state: 'ready', earnedCents: 190, centsPerHour: 2, hoursWorked: 59 },
+      { id: 'd3', name: 'Garage computer', kind: 'computer', state: 'off', offSince: daysAgo(3), earnedCents: 325, centsPerHour: 3, hoursWorked: 108.3 }
     ];
     list.forEach(function (d) { if (blocked[d.id]) { d.state = 'blocked'; d.blockedSince = blocked[d.id]; } });
     return list;
@@ -68,7 +71,9 @@
     },
     signOut: function () { signedIn = fresh = false; return answer({ ok: true }); },
     // Both need a number typed just before (why: 'needNumber' if not). Blocking
-    // also signs out every browser that signed in with that device's codes.
+    // also signs out every browser that signed in with that device's codes, and
+    // Cloudy refuses the device's check-ins, job requests and new codes until
+    // it's unblocked.
     block: function (id) {
       if (!fresh) return answer({ ok: false, why: 'needNumber' });
       blocked[id] = new Date().toISOString();
